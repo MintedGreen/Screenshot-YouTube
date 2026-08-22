@@ -233,11 +233,11 @@ function createSpeedButton(rate, label) {
 }
 
 var SPEED_PRESETS = [
-	{ rate: 1, label: "1×", key: "q" },
-	{ rate: 1.5, label: "1.5×", key: "s" },
-	{ rate: 2, label: "2×", key: "w" },
-	{ rate: 2.5, label: "2.5×", key: "e" },
-	{ rate: 3, label: "3×", key: "r" }
+	{ rate: 1, label: "1x", key: "q" },
+	{ rate: 1.25, label: "1.25x", key: "a" },
+	{ rate: 1.5, label: "1.5x", key: "s" },
+	{ rate: 1.75, label: "1.75x", key: "d" },
+	{ rate: 2, label: "2x", key: "w" }
 ];
 
 var speedButtons = [];
