@@ -16,16 +16,39 @@ button.screenshotButton.ytp-button svg {
 	pointer-events: none;
 }
 
-.SYText {
+.SYText.ytp-button {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	padding: 0 !important;
+	margin: 0 !important;
+	box-sizing: border-box !important;
+	float: none !important;
 	width: 4em !important;
-	float: left;
+	line-height: 1 !important;
 	text-align: center !important;
-	border-radius: 0.5em;
 }
-.SYText:hover {
-	background: #eee;
-	color: black;
-}
-.SYText.SYTactive {
+.SYText.ytp-button.SYTactive {
 	text-decoration: underline;
+}
+
+#syt-capture-notice {
+	position: fixed;
+	left: 50%;
+	bottom: 80px;
+	transform: translateX(-50%);
+	z-index: 2147483647;
+	padding: 8px 14px;
+	border-radius: 8px;
+	background: rgba(15, 15, 15, 0.92);
+	color: #fff;
+	font-size: 13px;
+	line-height: 1.4;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.15s ease;
+}
+
+#syt-capture-notice.syt-capture-notice-visible {
+	opacity: 1;
 }

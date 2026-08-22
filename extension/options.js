@@ -6,8 +6,8 @@ chrome.storage.sync.get(['screenshotKey', 'playbackSpeedButtons', 'screenshotFun
 	PlaybackSpeedButtonsChange();
 
 	if (result.screenshotFunctionality === undefined) {
-		chrome.storage.sync.set({ screenshotFunctionality: 2 });
-		result.screenshotFunctionality = 2;
+		chrome.storage.sync.set({ screenshotFunctionality: 0 });
+		result.screenshotFunctionality = 0;
 	}
 	var radios = document.getElementsByName("ScreenshotFunctionalityCheck");
 	radios[result.screenshotFunctionality].checked = true;

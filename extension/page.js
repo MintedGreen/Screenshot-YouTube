@@ -6,51 +6,146 @@ var playbackSpeedButtons = false;
 var screenshotFunctionality = 0;
 var screenshotFormat = "jpeg";
 var extension = 'jpg';
-var isAppended = false;
 
-function CaptureScreenshot() {
+function SanitizeFilename(name) {
+	if (!name) {
+		return '';
+	}
+	return name
+		.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.replace(/[. ]+$/g, '')
+		.substring(0, 180);
+}
 
-	var appendixTitle = "screenshot." + extension;
+function FormatTimestamp(seconds) {
+	var total = Math.floor(seconds);
+	if (!isFinite(total) || total < 0) {
+		total = 0;
+	}
 
-	var title;
+	var hours = Math.floor(total / 3600);
+	var minutes = Math.floor((total % 3600) / 60);
+	var secs = total % 60;
 
-	var headerEls = document.querySelectorAll("h1.title.ytd-video-primary-info-renderer");
+	function pad2(n) {
+		return String(n).padStart(2, '0');
+	}
 
-	function SetTitle() {
-		if (headerEls.length > 0) {
-			title = headerEls[0].innerText.trim();
-			return true;
-		} else {
-			return false;
+	if (hours > 0) {
+		return hours + '-' + pad2(minutes) + '-' + pad2(secs);
+	}
+	return pad2(minutes) + '-' + pad2(secs);
+}
+
+function GetVideoTitle() {
+	var players = document.querySelectorAll('#movie_player, #shorts-player, .html5-video-player');
+	for (var i = 0; i < players.length; i++) {
+		var player = players[i];
+		if (typeof player.getVideoData !== 'function') {
+			continue;
+		}
+		try {
+			var data = player.getVideoData();
+			if (data && data.title) {
+				return String(data.title).trim();
+			}
+		} catch (e) {
 		}
 	}
-	
-	if (SetTitle() == false) {
-		headerEls = document.querySelectorAll("h1.watch-title-container");
 
-		if (SetTitle() == false)
-			title = '';
+	var heading = document.querySelector('h1.ytd-watch-metadata yt-formatted-string, ytd-watch-metadata h1 yt-formatted-string, h1.ytd-watch-metadata');
+	if (heading && heading.textContent) {
+		return heading.textContent.trim();
 	}
 
+	return '';
+}
+
+function ApplyFileFormat(format) {
+	screenshotFormat = format === undefined ? 'jpeg' : format;
+	extension = screenshotFormat === 'jpeg' ? 'jpg' : screenshotFormat;
+}
+
+function ApplyFunctionality(value) {
+	screenshotFunctionality = value === undefined ? 0 : value;
+}
+
+function RemoveSpeedButtons() {
+	for (var i = 0; i < speedButtons.length; i++) {
+		speedButtons[i].remove();
+	}
+}
+
+function HighlightActiveSpeed() {
+	var video = document.getElementsByTagName('video')[0];
+	if (!video) {
+		return;
+	}
+
+	var nextActive = speedButtonsByRate[video.playbackRate] || speedButtons[0];
+
+	if (activePBRButton && activePBRButton !== nextActive) {
+		activePBRButton.classList.remove('SYTactive');
+	}
+	nextActive.classList.add('SYTactive');
+	activePBRButton = nextActive;
+}
+
+function AddScreenshotButton() {
+	var ytpRightControls = document.getElementsByClassName("ytp-right-controls")[0];
+	if (!ytpRightControls) {
+		return;
+	}
+
+	var screenshotAttached = ytpRightControls.contains(screenshotButton);
+	var speedAttached = speedButtons.length > 0 && ytpRightControls.contains(speedButtons[0]);
+	if (screenshotAttached && playbackSpeedButtons === speedAttached) {
+		return;
+	}
+
+	ytpRightControls.prepend(screenshotButton);
+
+	if (playbackSpeedButtons) {
+		for (var i = speedButtons.length - 1; i >= 0; i--) {
+			ytpRightControls.prepend(speedButtons[i]);
+		}
+		HighlightActiveSpeed();
+	} else {
+		RemoveSpeedButtons();
+	}
+}
+
+var captureNoticeTimer = null;
+
+function ShowCaptureNotice(message) {
+	var notice = document.getElementById('syt-capture-notice');
+	if (!notice) {
+		notice = document.createElement('div');
+		notice.id = 'syt-capture-notice';
+		notice.setAttribute('role', 'status');
+		document.documentElement.appendChild(notice);
+	}
+	notice.textContent = message;
+	notice.classList.add('syt-capture-notice-visible');
+	if (captureNoticeTimer !== null) {
+		clearTimeout(captureNoticeTimer);
+	}
+	captureNoticeTimer = setTimeout(function() {
+		notice.classList.remove('syt-capture-notice-visible');
+		captureNoticeTimer = null;
+	}, 2500);
+}
+
+function CaptureScreenshot() {
 	var player = document.getElementsByClassName("video-stream")[0];
-
-	var time = player.currentTime;
-
-	title += " ";
-
-	let minutes = Math.floor(time / 60)
-
-	time = Math.floor(time - (minutes * 60));
-
-	if (minutes > 60) {
-		let hours = Math.floor(minutes / 60)
-		minutes -= hours * 60;
-		title += hours + "-";
+	if (!player || !player.videoWidth || !player.videoHeight) {
+		return;
 	}
 
-	title += minutes + "-" + time;
-
-	title += " " + appendixTitle;
+	var title = SanitizeFilename(GetVideoTitle());
+	var filename = (title ? title + ' ' : '') + FormatTimestamp(player.currentTime) + '.' + extension;
 
 	var canvas = document.createElement("canvas");
 	canvas.width = player.videoWidth;
@@ -58,16 +153,33 @@ function CaptureScreenshot() {
 	canvas.getContext('2d').drawImage(player, 0, 0, canvas.width, canvas.height);
 
 	var downloadLink = document.createElement("a");
-	downloadLink.download = title;
+	downloadLink.download = filename;
 
 	function DownloadBlob(blob) {
-		downloadLink.href = URL.createObjectURL(blob);
+		if (!blob) {
+			ShowCaptureNotice('Could not save screenshot');
+			return;
+		}
+		var objectUrl = URL.createObjectURL(blob);
+		downloadLink.href = objectUrl;
 		downloadLink.click();
+		setTimeout(function() {
+			URL.revokeObjectURL(objectUrl);
+		}, 1000);
 	}
 
 	async function ClipboardBlob(blob) {
-		const clipboardItemInput = new ClipboardItem({ "image/png": blob });
-		await navigator.clipboard.write([clipboardItemInput]);
+		if (!blob) {
+			ShowCaptureNotice('Could not copy screenshot to clipboard');
+			return;
+		}
+		try {
+			await navigator.clipboard.write([
+				new ClipboardItem({ 'image/png': blob })
+			]);
+		} catch (e) {
+			ShowCaptureNotice('Could not copy screenshot to clipboard');
+		}
 	}
 
 	// If clipboard copy is needed generate png (clipboard only supports png)
@@ -89,47 +201,6 @@ function CaptureScreenshot() {
 	}
 }
 
-function AddScreenshotButton() {
-	var ytpRightControls = document.getElementsByClassName("ytp-right-controls")[0];
-	if (!ytpRightControls) {
-		isAppended = false;
-		return;
-	}
-
-	ytpRightControls.prepend(screenshotButton);
-	isAppended = true;
-
-	chrome.storage.sync.get('playbackSpeedButtons', function(result) {
-		if (result.playbackSpeedButtons) {
-			ytpRightControls.prepend(speed3xButton);
-			ytpRightControls.prepend(speed25xButton);
-			ytpRightControls.prepend(speed2xButton);
-			ytpRightControls.prepend(speed15xButton);
-			ytpRightControls.prepend(speed1xButton);
-
-			var playbackRate = document.getElementsByTagName('video')[0].playbackRate;
-			switch (playbackRate) {
-				case 1:
-					speed1xButton.classList.add('SYTactive');
-					activePBRButton = speed1xButton;
-					break;
-				case 2:
-					speed2xButton.classList.add('SYTactive');
-					activePBRButton = speed2xButton;
-					break;
-				case 2.5:
-					speed25xButton.classList.add('SYTactive');
-					activePBRButton = speed25xButton;
-					break;
-				case 3:
-					speed3xButton.classList.add('SYTactive');
-					activePBRButton = speed3xButton;
-					break;
-			}
-		}
-	});
-}
-
 var screenshotButton = document.createElement("button");
 screenshotButton.className = "screenshotButton ytp-button";
 screenshotButton.title = "Screenshot";
@@ -140,77 +211,74 @@ screenshotButton.innerHTML =
 	'</svg>';
 screenshotButton.onclick = CaptureScreenshot;
 
-var speed1xButton = document.createElement("button");
-speed1xButton.className = "ytp-button SYText";
-speed1xButton.innerHTML = "1×";
-speed1xButton.onclick = function() {
-	document.getElementsByTagName('video')[0].playbackRate = 1;
-	activePBRButton.classList.remove('SYTactive');
-	this.classList.add('SYTactive');
-	activePBRButton = this;
-};
+function createSpeedButton(rate, label) {
+	var button = document.createElement("button");
+	button.className = "ytp-button SYText";
+	button.textContent = label;
+	button.title = label;
+	button.setAttribute("aria-label", label + " playback speed");
+	button.onclick = function() {
+		var video = document.getElementsByTagName('video')[0];
+		if (!video) {
+			return;
+		}
+		video.playbackRate = rate;
+		if (activePBRButton) {
+			activePBRButton.classList.remove('SYTactive');
+		}
+		this.classList.add('SYTactive');
+		activePBRButton = this;
+	};
+	return button;
+}
 
-var speed15xButton = document.createElement("button");
-speed15xButton.className = "ytp-button SYText";
-speed15xButton.innerHTML = "1.5×";
-speed15xButton.onclick = function() {
-	document.getElementsByTagName('video')[0].playbackRate = 1.5;
-	activePBRButton.classList.remove('SYTactive');
-	this.classList.add('SYTactive');
-	activePBRButton = this;
-};
+var SPEED_PRESETS = [
+	{ rate: 1, label: "1×", key: "q" },
+	{ rate: 1.5, label: "1.5×", key: "s" },
+	{ rate: 2, label: "2×", key: "w" },
+	{ rate: 2.5, label: "2.5×", key: "e" },
+	{ rate: 3, label: "3×", key: "r" }
+];
 
-var speed2xButton = document.createElement("button");
-speed2xButton.className = "ytp-button SYText";
-speed2xButton.innerHTML = "2×";
-speed2xButton.onclick = function() {
-	document.getElementsByTagName('video')[0].playbackRate = 2;
-	activePBRButton.classList.remove('SYTactive');
-	this.classList.add('SYTactive');
-	activePBRButton = this;
-};
+var speedButtons = [];
+var speedButtonsByRate = {};
+var speedButtonsByKey = {};
 
-var speed25xButton = document.createElement("button");
-speed25xButton.className = "ytp-button SYText";
-speed25xButton.innerHTML = "2.5×";
-speed25xButton.onclick = function() {
-	document.getElementsByTagName('video')[0].playbackRate = 2.5;
-	activePBRButton.classList.remove('SYTactive');
-	this.classList.add('SYTactive');
-	activePBRButton = this;
-};
+for (var i = 0; i < SPEED_PRESETS.length; i++) {
+	var preset = SPEED_PRESETS[i];
+	var speedButton = createSpeedButton(preset.rate, preset.label);
+	speedButtons.push(speedButton);
+	speedButtonsByRate[preset.rate] = speedButton;
+	speedButtonsByKey[preset.key] = speedButton;
+}
 
-var speed3xButton = document.createElement("button");
-speed3xButton.className = "ytp-button SYText";
-speed3xButton.innerHTML = "3×";
-speed3xButton.onclick = function() {
-	document.getElementsByTagName('video')[0].playbackRate = 3;
-	activePBRButton.classList.remove('SYTactive');
-	this.classList.add('SYTactive');
-	activePBRButton = this;
-};
-
-activePBRButton = speed1xButton;
+activePBRButton = speedButtons[0];
 
 chrome.storage.sync.get(['screenshotKey', 'playbackSpeedButtons', 'screenshotFunctionality', 'screenshotFileFormat'], function(result) {
-	screenshotKey = result.screenshotKey;
-	playbackSpeedButtons = result.playbackSpeedButtons;
-	if (result.screenshotFileFormat === undefined) {
-		screenshotFormat = 'jpeg'
-	} else {
-		screenshotFormat = result.screenshotFileFormat
+	screenshotKey = !!result.screenshotKey;
+	playbackSpeedButtons = !!result.playbackSpeedButtons;
+	ApplyFileFormat(result.screenshotFileFormat);
+	ApplyFunctionality(result.screenshotFunctionality);
+	AddScreenshotButton();
+});
+
+chrome.storage.onChanged.addListener(function(changes, area) {
+	if (area !== 'sync') {
+		return;
 	}
 
-	if (result.screenshotFunctionality === undefined) {
-		screenshotFunctionality = 0;
-	} else {
-		screenshotFunctionality = result.screenshotFunctionality;
+	if (changes.screenshotKey) {
+		screenshotKey = !!changes.screenshotKey.newValue;
 	}
-
-	if (screenshotFormat === 'jpeg') {
-		extension = 'jpg';
-	} else {
-		extension = screenshotFormat;
+	if (changes.screenshotFileFormat) {
+		ApplyFileFormat(changes.screenshotFileFormat.newValue);
+	}
+	if (changes.screenshotFunctionality) {
+		ApplyFunctionality(changes.screenshotFunctionality.newValue);
+	}
+	if (changes.playbackSpeedButtons) {
+		playbackSpeedButtons = !!changes.playbackSpeedButtons.newValue;
+		AddScreenshotButton();
 	}
 });
 
@@ -219,27 +287,11 @@ document.addEventListener('keydown', function(e) {
 		return true;
 
 	if (playbackSpeedButtons) {
-		switch (e.key) {
-			case 'q':
-				speed1xButton.click();
-				e.preventDefault();
-				return false;
-			case 's':
-				speed15xButton.click();
-				e.preventDefault();
-				return false;
-			case 'w':
-				speed2xButton.click();
-				e.preventDefault();
-				return false;
-			case 'e':
-				speed25xButton.click();
-				e.preventDefault();
-				return false;
-			case 'r':
-				speed3xButton.click();
-				e.preventDefault();
-				return false;
+		var speedShortcut = speedButtonsByKey[e.key];
+		if (speedShortcut) {
+			speedShortcut.click();
+			e.preventDefault();
+			return false;
 		}
 	}
 
@@ -250,27 +302,62 @@ document.addEventListener('keydown', function(e) {
 	}
 });
 
-AddScreenshotButton();
-
-function onDomChange(mutationsList, observer) {
-	let run = false;
-	for (let mutation of mutationsList) {
-		if (mutation.type === 'childList') {
-			run = true;
-		}
+var observedPlayer = null;
+var attachTimer = null;
+var playerObserver = new MutationObserver(ScheduleAttachButton);
+var finderObserver = new MutationObserver(function() {
+	if (GetPlayerRoot()) {
+		finderObserver.disconnect();
+		ScheduleAttachButton();
 	}
+});
 
-	if (run) {
-		let ytpRightControls = document.getElementsByClassName("ytp-right-controls")[0];
-		if (ytpRightControls && isAppended === false) {
-			AddScreenshotButton();
-		}
-	}
+function GetPlayerRoot() {
+	return document.querySelector('#movie_player, #shorts-player, ytd-player, .html5-video-player');
 }
 
-const observer = new MutationObserver(onDomChange);
+function ScheduleAttachButton() {
+	if (attachTimer !== null) {
+		return;
+	}
+	attachTimer = setTimeout(function() {
+		attachTimer = null;
+		AddScreenshotButton();
+		WatchPlayer();
+	}, 80);
+}
 
-observer.observe(document.body, {
-	childList: true,
-	subtree: true
-});
+function WatchPlayer() {
+	var root = GetPlayerRoot();
+	if (!root) {
+		if (observedPlayer) {
+			playerObserver.disconnect();
+			observedPlayer = null;
+		}
+		var app = document.querySelector('ytd-app') || document.body;
+		finderObserver.observe(app, {
+			childList: true,
+			subtree: true
+		});
+		return;
+	}
+
+	finderObserver.disconnect();
+
+	if (root === observedPlayer && observedPlayer.isConnected) {
+		return;
+	}
+
+	playerObserver.disconnect();
+	observedPlayer = root;
+	playerObserver.observe(root, {
+		childList: true,
+		subtree: true
+	});
+}
+
+document.addEventListener('yt-navigate-finish', ScheduleAttachButton);
+document.addEventListener('yt-page-data-updated', ScheduleAttachButton);
+
+AddScreenshotButton();
+WatchPlayer();
