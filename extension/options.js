@@ -12,6 +12,10 @@ chrome.storage.sync.get(['screenshotKey', 'playbackSpeedButtons', 'screenshotFun
 	var radios = document.getElementsByName("ScreenshotFunctionalityCheck");
 	radios[result.screenshotFunctionality].checked = true;
 
+	if (result.screenshotFileFormat === undefined) {
+		chrome.storage.sync.set({ screenshotFileFormat: 'jpeg' });
+		result.screenshotFileFormat = 'jpeg';
+	}
 	ScreenshotFileFormat.value = result.screenshotFileFormat;
 });
 

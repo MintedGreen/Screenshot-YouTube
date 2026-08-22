@@ -4,8 +4,8 @@ var activePBRButton;
 var screenshotKey = false;
 var playbackSpeedButtons = false;
 var screenshotFunctionality = 0;
-var screenshotFormat = "png";
-var extension = 'png';
+var screenshotFormat = "jpeg";
+var extension = 'jpg';
 var isAppended = false;
 
 function CaptureScreenshot() {
@@ -132,9 +132,12 @@ function AddScreenshotButton() {
 
 var screenshotButton = document.createElement("button");
 screenshotButton.className = "screenshotButton ytp-button";
-screenshotButton.style.width = "auto";
-screenshotButton.innerHTML = "Screenshot";
-screenshotButton.style.cssFloat = "left";
+screenshotButton.title = "Screenshot";
+screenshotButton.setAttribute("aria-label", "Take screenshot");
+screenshotButton.innerHTML =
+	'<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' +
+		'<path fill="#fff" d="M12 15.5A3.5 3.5 0 1 0 12 8.5a3.5 3.5 0 0 0 0 7zM9 3l-1.83 2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9z"></path>' +
+	'</svg>';
 screenshotButton.onclick = CaptureScreenshot;
 
 var speed1xButton = document.createElement("button");
@@ -193,7 +196,7 @@ chrome.storage.sync.get(['screenshotKey', 'playbackSpeedButtons', 'screenshotFun
 	screenshotKey = result.screenshotKey;
 	playbackSpeedButtons = result.playbackSpeedButtons;
 	if (result.screenshotFileFormat === undefined) {
-		screenshotFormat = 'png'
+		screenshotFormat = 'jpeg'
 	} else {
 		screenshotFormat = result.screenshotFileFormat
 	}
