@@ -3,6 +3,7 @@
 var activePBRButton;
 var screenshotKey = false;
 var playbackSpeedButtons = false;
+var playerExtrasVisible = true;
 var screenshotFunctionality = 0;
 var screenshotFormat = "jpeg";
 var extension = 'jpg';
@@ -99,15 +100,22 @@ function AddScreenshotButton() {
 		return;
 	}
 
+	var toggleAttached = ytpRightControls.contains(extrasToggleButton);
 	var screenshotAttached = ytpRightControls.contains(screenshotButton);
 	var speedAttached = speedButtons.length > 0 && ytpRightControls.contains(speedButtons[0]);
-	if (screenshotAttached && playbackSpeedButtons === speedAttached) {
+	var wantScreenshot = playerExtrasVisible;
+	var wantSpeed = playerExtrasVisible && playbackSpeedButtons;
+	if (toggleAttached && screenshotAttached === wantScreenshot && speedAttached === wantSpeed) {
 		return;
 	}
 
-	ytpRightControls.prepend(screenshotButton);
+	if (wantScreenshot) {
+		ytpRightControls.prepend(screenshotButton);
+	} else {
+		screenshotButton.remove();
+	}
 
-	if (playbackSpeedButtons) {
+	if (wantSpeed) {
 		for (var i = speedButtons.length - 1; i >= 0; i--) {
 			ytpRightControls.prepend(speedButtons[i]);
 		}
@@ -115,6 +123,8 @@ function AddScreenshotButton() {
 	} else {
 		RemoveSpeedButtons();
 	}
+
+	ytpRightControls.prepend(extrasToggleButton);
 }
 
 var captureNoticeTimer = null;
@@ -211,6 +221,31 @@ screenshotButton.innerHTML =
 	'</svg>';
 screenshotButton.onclick = CaptureScreenshot;
 
+function UpdateExtrasToggle() {
+	var label = playerExtrasVisible ? "Hide extra controls" : "Show extra controls";
+	extrasToggleButton.title = label;
+	extrasToggleButton.setAttribute("aria-label", label);
+	extrasToggleButton.setAttribute("aria-expanded", playerExtrasVisible ? "true" : "false");
+	extrasToggleButton.classList.toggle("syt-extras-collapsed", !playerExtrasVisible);
+}
+
+var extrasToggleButton = document.createElement("button");
+extrasToggleButton.className = "syt-extras-toggle ytp-button";
+extrasToggleButton.type = "button";
+extrasToggleButton.innerHTML =
+	'<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' +
+		'<path fill="#fff" d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path>' +
+	'</svg>';
+extrasToggleButton.onclick = function(e) {
+	e.preventDefault();
+	e.stopPropagation();
+	playerExtrasVisible = !playerExtrasVisible;
+	chrome.storage.sync.set({ playerExtrasVisible: playerExtrasVisible });
+	UpdateExtrasToggle();
+	AddScreenshotButton();
+};
+UpdateExtrasToggle();
+
 function createSpeedButton(rate, label) {
 	var button = document.createElement("button");
 	button.className = "ytp-button SYText";
@@ -236,7 +271,6 @@ var SPEED_PRESETS = [
 	{ rate: 1, label: "1x", key: "q" },
 	{ rate: 1.25, label: "1.25x", key: "a" },
 	{ rate: 1.5, label: "1.5x", key: "s" },
-	{ rate: 1.75, label: "1.75x", key: "d" },
 	{ rate: 2, label: "2x", key: "w" }
 ];
 
@@ -254,11 +288,15 @@ for (var i = 0; i < SPEED_PRESETS.length; i++) {
 
 activePBRButton = speedButtons[0];
 
-chrome.storage.sync.get(['screenshotKey', 'playbackSpeedButtons', 'screenshotFunctionality', 'screenshotFileFormat'], function(result) {
+chrome.storage.sync.get(['screenshotKey', 'playbackSpeedButtons', 'screenshotFunctionality', 'screenshotFileFormat', 'playerExtrasVisible'], function(result) {
 	screenshotKey = !!result.screenshotKey;
 	playbackSpeedButtons = !!result.playbackSpeedButtons;
+	if (result.playerExtrasVisible !== undefined) {
+		playerExtrasVisible = !!result.playerExtrasVisible;
+	}
 	ApplyFileFormat(result.screenshotFileFormat);
 	ApplyFunctionality(result.screenshotFunctionality);
+	UpdateExtrasToggle();
 	AddScreenshotButton();
 });
 
@@ -278,6 +316,11 @@ chrome.storage.onChanged.addListener(function(changes, area) {
 	}
 	if (changes.playbackSpeedButtons) {
 		playbackSpeedButtons = !!changes.playbackSpeedButtons.newValue;
+		AddScreenshotButton();
+	}
+	if (changes.playerExtrasVisible) {
+		playerExtrasVisible = changes.playerExtrasVisible.newValue !== false;
+		UpdateExtrasToggle();
 		AddScreenshotButton();
 	}
 });

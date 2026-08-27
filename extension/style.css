@@ -1,3 +1,26 @@
+button.syt-extras-toggle.ytp-button {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	padding: 0 !important;
+	margin: 0 !important;
+	box-sizing: border-box !important;
+}
+
+button.syt-extras-toggle.ytp-button svg {
+	display: block !important;
+	width: 24px !important;
+	height: 24px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	pointer-events: none;
+	transition: transform 0.15s ease;
+}
+
+button.syt-extras-toggle.syt-extras-collapsed svg {
+	transform: scaleX(-1);
+}
+
 button.screenshotButton.ytp-button {
 	display: inline-flex !important;
 	align-items: center !important;
