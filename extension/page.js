@@ -79,19 +79,42 @@ function RemoveSpeedButtons() {
 	}
 }
 
+function GetSpeedButtonForRate(rate) {
+	if (speedButtonsByRate[rate]) {
+		return speedButtonsByRate[rate];
+	}
+	for (var i = 0; i < SPEED_PRESETS.length; i++) {
+		if (Math.abs(SPEED_PRESETS[i].rate - rate) < 0.001) {
+			return speedButtons[i];
+		}
+	}
+	return null;
+}
+
 function HighlightActiveSpeed() {
 	var video = document.getElementsByTagName('video')[0];
-	if (!video) {
-		return;
-	}
-
-	var nextActive = speedButtonsByRate[video.playbackRate] || speedButtons[0];
+	var nextActive = video ? GetSpeedButtonForRate(video.playbackRate) : null;
 
 	if (activePBRButton && activePBRButton !== nextActive) {
 		activePBRButton.classList.remove('SYTactive');
 	}
-	nextActive.classList.add('SYTactive');
+	if (nextActive) {
+		nextActive.classList.add('SYTactive');
+	}
 	activePBRButton = nextActive;
+}
+
+function SetPlaybackRate(rate) {
+	window.postMessage({
+		source: 'screenshot-youtube',
+		type: 'setPlaybackRate',
+		rate: rate
+	}, window.location.origin);
+
+	var video = document.getElementsByTagName('video')[0];
+	if (video && video.playbackRate !== rate) {
+		video.playbackRate = rate;
+	}
 }
 
 function AddScreenshotButton() {
@@ -253,16 +276,7 @@ function createSpeedButton(rate, label) {
 	button.title = label;
 	button.setAttribute("aria-label", label + " playback speed");
 	button.onclick = function() {
-		var video = document.getElementsByTagName('video')[0];
-		if (!video) {
-			return;
-		}
-		video.playbackRate = rate;
-		if (activePBRButton) {
-			activePBRButton.classList.remove('SYTactive');
-		}
-		this.classList.add('SYTactive');
-		activePBRButton = this;
+		SetPlaybackRate(rate);
 	};
 	return button;
 }
@@ -286,7 +300,11 @@ for (var i = 0; i < SPEED_PRESETS.length; i++) {
 	speedButtonsByKey[preset.key] = speedButton;
 }
 
-activePBRButton = speedButtons[0];
+document.addEventListener('ratechange', function(e) {
+	if (e.target && e.target.tagName === 'VIDEO') {
+		HighlightActiveSpeed();
+	}
+}, true);
 
 chrome.storage.sync.get(['screenshotKey', 'playbackSpeedButtons', 'screenshotFunctionality', 'screenshotFileFormat', 'playerExtrasVisible'], function(result) {
 	screenshotKey = !!result.screenshotKey;
