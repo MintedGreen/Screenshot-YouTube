@@ -40,25 +40,65 @@ function FormatTimestamp(seconds) {
 	return pad2(minutes) + '-' + pad2(secs);
 }
 
-function GetVideoTitle() {
-	var players = document.querySelectorAll('#movie_player, #shorts-player, .html5-video-player');
-	for (var i = 0; i < players.length; i++) {
-		var player = players[i];
-		if (typeof player.getVideoData !== 'function') {
-			continue;
-		}
-		try {
-			var data = player.getVideoData();
-			if (data && data.title) {
-				return String(data.title).trim();
-			}
-		} catch (e) {
-		}
+function VisibleArea(element) {
+	var rect = element.getBoundingClientRect();
+	var width = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0);
+	var height = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+	return width > 0 && height > 0 ? width * height : 0;
+}
+
+// YouTube keeps hidden players in the page, so the first video is not always the one being watched
+function GetCurrentVideo() {
+	var path = window.location.pathname;
+	var selector = null;
+	if (path.indexOf('/shorts') === 0) {
+		selector = '#shorts-player video.video-stream';
+	} else if (path === '/watch' || path.indexOf('/live/') === 0) {
+		selector = '#movie_player video.video-stream';
 	}
 
-	var heading = document.querySelector('h1.ytd-watch-metadata yt-formatted-string, ytd-watch-metadata h1 yt-formatted-string, h1.ytd-watch-metadata');
-	if (heading && heading.textContent) {
-		return heading.textContent.trim();
+	var pageVideo = selector && document.querySelector(selector);
+	if (pageVideo && pageVideo.videoWidth) {
+		return pageVideo;
+	}
+
+	var best = null;
+	var bestArea = 0;
+	var videos = document.getElementsByClassName('video-stream');
+	for (var i = 0; i < videos.length; i++) {
+		var area = videos[i].videoWidth ? VisibleArea(videos[i]) : 0;
+		if (area > bestArea) {
+			best = videos[i];
+			bestArea = area;
+		}
+	}
+	return best;
+}
+
+function GetVideoTitle(video) {
+	// The player API is only reachable from player-bridge.js, which answers synchronously
+	var title = '';
+	function OnTitle(e) {
+		if (typeof e.detail === 'string') {
+			title = e.detail.trim();
+		}
+	}
+	video.addEventListener('syt-title', OnTitle);
+	video.dispatchEvent(new CustomEvent('syt-get-title', { bubbles: true }));
+	video.removeEventListener('syt-title', OnTitle);
+	if (title) {
+		return title;
+	}
+
+	if (video.closest('#shorts-player')) {
+		return document.title.replace(/^\(\d+\+?\) /, '').replace(/ - YouTube$/, '').trim();
+	}
+
+	if (video.closest('#movie_player')) {
+		var heading = document.querySelector('h1.ytd-watch-metadata yt-formatted-string, ytd-watch-metadata h1 yt-formatted-string, h1.ytd-watch-metadata');
+		if (heading && heading.textContent) {
+			return heading.textContent.trim();
+		}
 	}
 
 	return '';
@@ -91,8 +131,13 @@ function GetSpeedButtonForRate(rate) {
 	return null;
 }
 
+function GetSpeedVideo() {
+	// Before the current video has loaded, fall back to the first one
+	return GetCurrentVideo() || document.getElementsByTagName('video')[0];
+}
+
 function HighlightActiveSpeed() {
-	var video = document.getElementsByTagName('video')[0];
+	var video = GetSpeedVideo();
 	var nextActive = video ? GetSpeedButtonForRate(video.playbackRate) : null;
 
 	if (activePBRButton && activePBRButton !== nextActive) {
@@ -105,14 +150,14 @@ function HighlightActiveSpeed() {
 }
 
 function SetPlaybackRate(rate) {
-	window.postMessage({
-		source: 'screenshot-youtube',
-		type: 'setPlaybackRate',
-		rate: rate
-	}, window.location.origin);
+	var video = GetSpeedVideo();
+	if (!video) {
+		return;
+	}
 
-	var video = document.getElementsByTagName('video')[0];
-	if (video && video.playbackRate !== rate) {
+	// player-bridge.js updates YouTube's own speed setting
+	video.dispatchEvent(new CustomEvent('syt-set-rate', { bubbles: true, detail: rate }));
+	if (video.playbackRate !== rate) {
 		video.playbackRate = rate;
 	}
 }
@@ -172,12 +217,13 @@ function ShowCaptureNotice(message) {
 }
 
 function CaptureScreenshot() {
-	var player = document.getElementsByClassName("video-stream")[0];
+	var player = GetCurrentVideo();
 	if (!player || !player.videoWidth || !player.videoHeight) {
+		ShowCaptureNotice('No video to capture');
 		return;
 	}
 
-	var title = SanitizeFilename(GetVideoTitle());
+	var title = SanitizeFilename(GetVideoTitle(player));
 	var filename = (title ? title + ' ' : '') + FormatTimestamp(player.currentTime) + '.' + extension;
 
 	var canvas = document.createElement("canvas");
@@ -210,6 +256,7 @@ function CaptureScreenshot() {
 			await navigator.clipboard.write([
 				new ClipboardItem({ 'image/png': blob })
 			]);
+			ShowCaptureNotice('Screenshot copied to clipboard');
 		} catch (e) {
 			ShowCaptureNotice('Could not copy screenshot to clipboard');
 		}
@@ -349,7 +396,8 @@ document.addEventListener('keydown', function(e) {
 		return;
 	}
 
-	if (document.activeElement.contentEditable === 'true' || document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA' || document.activeElement.contentEditable === 'plaintext')
+	var active = document.activeElement;
+	if (active && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'))
 		return true;
 
 	if (playbackSpeedButtons) {
