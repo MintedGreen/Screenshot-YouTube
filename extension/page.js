@@ -344,6 +344,11 @@ chrome.storage.onChanged.addListener(function(changes, area) {
 });
 
 document.addEventListener('keydown', function(e) {
+	// Leave browser and system shortcuts such as Ctrl+S alone
+	if (e.ctrlKey || e.altKey || e.metaKey) {
+		return;
+	}
+
 	if (document.activeElement.contentEditable === 'true' || document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA' || document.activeElement.contentEditable === 'plaintext')
 		return true;
 
